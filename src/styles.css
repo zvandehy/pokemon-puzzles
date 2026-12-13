@@ -2693,7 +2693,7 @@ dialog::backdrop {
 .speed-range-track {
   position: relative;
   height: 22px;
-  margin: 10px 32px 2px;
+  margin: 12px 42px 2px;
   background: repeating-linear-gradient(
     to right,
     transparent,
@@ -2734,11 +2734,11 @@ dialog::backdrop {
 }
 
 .sr-bound.is-min {
-  transform: translateX(calc(-100% - 4px));
+  transform: translateX(calc(-100% - 11px));
 }
 
 .sr-bound.is-max {
-  transform: translateX(4px);
+  transform: translateX(11px);
 }
 
 .sr-pin {
