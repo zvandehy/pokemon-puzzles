@@ -8,6 +8,7 @@ export interface TurnOrderCardInfo {
   species: string;
   side: 'ally' | 'foe';
   moveName: string;
+  priorityLabel?: string | null;
   spriteUrl: string;
   typeColor: string;
   speedLabel: string;
@@ -221,6 +222,7 @@ function TurnOrderDragBoardInner({
     const m = computeBoardMetrics(boardWidth, state);
     const cardTextMax = m.cardW >= 155 ? 14 : 11;
     const moveTextMax = m.cardW >= 155 ? 16 : 12;
+    const compactMoveMax = m.cardW >= 155 ? 11 : 8;
 
     const renderPokemonCard = (
       slot: PokemonSlotId,
@@ -293,7 +295,9 @@ function TurnOrderDragBoardInner({
             fill="#374151"
             style={{ pointerEvents: 'none', userSelect: 'none' }}
           >
-            {truncateText(info.moveName, moveTextMax)}
+            {info.priorityLabel
+              ? `${truncateText(info.moveName, compactMoveMax)} · ${info.priorityLabel}`
+              : truncateText(info.moveName, moveTextMax)}
           </text>
           <text
             transform={translate(50, 46)}

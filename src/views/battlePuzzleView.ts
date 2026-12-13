@@ -4,6 +4,8 @@ import {
   type TurnOrderCardInfo,
 } from '../components/TurnOrderDragBoard';
 import {
+  getEffectivePriority,
+  getLv50SpeedBenchmarks,
   getLv50SpeedRange,
   resolveTurnTiers,
   type TurnTierStep,
@@ -100,7 +102,9 @@ export class BattlePuzzleView {
   private endlessSeedBase = Math.floor(Math.random() * 100000);
 
   private hintOpen = false;
+  private hintSpeedFactors = false;
   private revealFoeSpeeds = false;
+  private revealMovePriorities = false;
   private pickedTiers: PokemonSlotId[][] = [[], [], [], []];
   private revealedOrderSolution = false;
 
@@ -157,7 +161,9 @@ export class BattlePuzzleView {
 
   private resetInteractionState(): void {
     this.hintOpen = false;
+    this.hintSpeedFactors = false;
     this.revealFoeSpeeds = false;
+    this.revealMovePriorities = false;
     this.pickedTiers = [[], [], [], []];
     this.revealedOrderSolution = false;
     this.activeCommandAlly = 'ally-1';
@@ -230,13 +236,69 @@ export class BattlePuzzleView {
     this.render();
   }
 
+  private hasMatchingWeatherAbility(actor: BattleActor, weather: BattleScenario['field']['weather']): boolean {
+    if (!weather) return false;
+    return (
+      (actor.ability === 'Chlorophyll' && weather === 'Sun') ||
+      (actor.ability === 'Swift Swim' && weather === 'Rain') ||
+      (actor.ability === 'Sand Rush' && weather === 'Sand') ||
+      (actor.ability === 'Slush Rush' && weather === 'Snow')
+    );
+  }
+
+  private getActorSpeedHighlights(scenario: BattleScenario, actor: BattleActor) {
+    const active = scenario.mode === 'turn-order' && this.hintSpeedFactors;
+    if (!active) {
+      return {
+        ability: false,
+        item: false,
+        status: false,
+        speStage: false,
+        unburdenFlag: false,
+        moveTailwind: false,
+      };
+    }
+    const weatherAbility = this.hasMatchingWeatherAbility(actor, scenario.field.weather);
+    const unburden = actor.ability === 'Unburden' && Boolean(actor.flags?.unburdenActive);
+    const quickFeet = actor.ability === 'Quick Feet' && Boolean(actor.status);
+    return {
+      ability: weatherAbility || unburden || quickFeet,
+      item: actor.item === 'Choice Scarf' || actor.item === 'Iron Ball',
+      status: actor.status === 'PAR' || quickFeet,
+      speStage: (actor.statBoosts?.Spe ?? 0) !== 0,
+      unburdenFlag: Boolean(actor.flags?.unburdenActive),
+      moveTailwind: actor.selectedMove?.name.toLowerCase() === 'tailwind',
+    };
+  }
+
   private renderFieldBanner(scenario: BattleScenario): string {
     const f = scenario.field;
+    const hl = scenario.mode === 'turn-order' && this.hintSpeedFactors;
+    const weatherMatchesAny =
+      hl && Boolean(f.weather) && scenario.actors.some((a) => this.hasMatchingWeatherAbility(a, f.weather));
     const pills: string[] = [];
-    if (f.trickRoom) pills.push(`<span class="field-pill is-tr">Trick Room Active</span>`);
-    if (f.allyTailwind) pills.push(`<span class="field-pill is-tw">Your Tailwind (2× Spe)</span>`);
-    if (f.foeTailwind) pills.push(`<span class="field-pill is-tw-foe">Foe Tailwind (2× Spe)</span>`);
-    if (f.weather) pills.push(`<span class="field-pill is-weather">${escapeHtml(f.weather)}</span>`);
+    if (f.trickRoom) {
+      pills.push(
+        `<span class="field-pill is-tr ${hl ? 'is-speed-hint-highlight' : ''}">Trick Room Active</span>`
+      );
+    }
+    if (f.allyTailwind) {
+      pills.push(
+        `<span class="field-pill is-tw ${hl ? 'is-speed-hint-highlight' : ''}">Your Tailwind (2× Spe)</span>`
+      );
+    }
+    if (f.foeTailwind) {
+      pills.push(
+        `<span class="field-pill is-tw-foe ${hl ? 'is-speed-hint-highlight' : ''}">Foe Tailwind (2× Spe)</span>`
+      );
+    }
+    if (f.weather) {
+      pills.push(
+        `<span class="field-pill is-weather ${weatherMatchesAny ? 'is-speed-hint-highlight' : ''}">${escapeHtml(
+          f.weather
+        )}</span>`
+      );
+    }
     if (f.terrain) pills.push(`<span class="field-pill is-terrain">${escapeHtml(f.terrain)} Terrain</span>`);
     if (pills.length === 0) {
       pills.push(`<span class="field-pill is-clear">Clear Field · No Active Weather / Terrain</span>`);
@@ -293,12 +355,15 @@ export class BattlePuzzleView {
       )
       .join('');
 
+    const hl = this.getActorSpeedHighlights(scenario, actor);
+
     const stagePills = actor.statBoosts
       ? Object.entries(actor.statBoosts)
           .filter(([, val]) => val !== 0 && val !== undefined)
           .map(([stat, val]) => {
             const sign = (val ?? 0) > 0 ? `+${val}` : `${val}`;
-            return `<span class="boost-chip ${(val ?? 0) > 0 ? 'is-up' : 'is-down'}">${escapeHtml(
+            const speHl = stat === 'Spe' && hl.speStage ? 'is-speed-hint-highlight' : '';
+            return `<span class="boost-chip ${(val ?? 0) > 0 ? 'is-up' : 'is-down'} ${speHl}">${escapeHtml(
               sign
             )} ${escapeHtml(stat)}</span>`;
           })
@@ -306,12 +371,16 @@ export class BattlePuzzleView {
       : '';
 
     const flagPills = [
-      actor.flags?.unburdenActive ? `<span class="boost-chip is-up">Unburden 2×</span>` : '',
+      actor.flags?.unburdenActive
+        ? `<span class="boost-chip is-up ${hl.unburdenFlag ? 'is-speed-hint-highlight' : ''}">Unburden 2×</span>`
+        : '',
       actor.flags?.commanderActive ? `<span class="boost-chip is-up">Commander</span>` : '',
     ].join('');
 
     const statusBadge = actor.status
-      ? `<span class="status-pill status-${actor.status.toLowerCase()}">${escapeHtml(actor.status)}</span>`
+      ? `<span class="status-pill status-${actor.status.toLowerCase()} ${
+          hl.status ? 'is-speed-hint-highlight' : ''
+        }">${escapeHtml(actor.status)}</span>`
       : '';
 
     const tierIdx = this.findSlotTierIndex(actor.slot);
@@ -364,14 +433,23 @@ export class BattlePuzzleView {
 
     const moveIntentHtml =
       scenario.mode === 'turn-order' && actor.selectedMove
-        ? `
-            <div class="move-intent-pill" style="border-left-color:${typeColor(
-              actor.selectedMove.type
-            )};">
-              <span class="move-intent-label">Move</span>
-              <strong>${escapeHtml(actor.selectedMove.name)}</strong>
-            </div>
-          `
+        ? (() => {
+            const effPrio = getEffectivePriority(actor, actor.selectedMove, scenario.field);
+            const prioHtml = this.revealMovePriorities
+              ? `<span class="prio-tag">Prio ${escapeHtml(
+                  formatPriorityBadge(effPrio.priority)
+                )}</span>`
+              : '';
+            return `
+              <div class="move-intent-pill ${
+                hl.moveTailwind ? 'is-speed-hint-highlight' : ''
+              }" style="border-left-color:${typeColor(actor.selectedMove.type)};">
+                <span class="move-intent-label">Move</span>
+                <strong>${escapeHtml(actor.selectedMove.name)}</strong>
+                ${prioHtml}
+              </div>
+            `;
+          })()
         : '';
 
     return `
@@ -414,12 +492,123 @@ export class BattlePuzzleView {
               ${flagPills}
             </div>
             <div class="plate-ots">
-              <span><strong>Ability:</strong> ${escapeHtml(actor.ability)}</span>
-              <span><strong>Item:</strong> ${escapeHtml(actor.item ?? 'None')}</span>
+              <span class="${hl.ability ? 'is-speed-hint-highlight ots-hint-chip' : ''}"><strong>Ability:</strong> ${escapeHtml(
+      actor.ability
+    )}</span>
+              <span class="${hl.item ? 'is-speed-hint-highlight ots-hint-chip' : ''}"><strong>Item:</strong> ${escapeHtml(
+      actor.item ?? 'None'
+    )}</span>
             </div>
           </div>
         </div>
         ${moveIntentHtml}
+      </div>
+    `;
+  }
+
+  private renderSpeedRangeGraphic(scenario: BattleScenario): string {
+    if (scenario.mode !== 'turn-order') return '';
+
+    const entries = scenario.actors
+      .map((actor) => {
+        const base = actor.baseSpeed ?? Math.max(20, actor.speedStat - 32);
+        const benchmarks = getLv50SpeedBenchmarks(base);
+        const showPin =
+          actor.side === 'ally' ||
+          this.revealFoeSpeeds ||
+          this.revealedOrderSolution ||
+          Boolean(this.submissionFeedback?.ok);
+        return { actor, base, benchmarks, showPin };
+      })
+      .sort((a, b) => b.base - a.base);
+
+    const axisMin = Math.min(...entries.map((e) => e.benchmarks.minMinus)) - 6;
+    const axisMax = Math.max(...entries.map((e) => e.benchmarks.maxPlus)) + 6;
+    const span = Math.max(1, axisMax - axisMin);
+    const pct = (v: number): string => `${(((v - axisMin) / span) * 100).toFixed(2)}%`;
+
+    const rowsHtml = entries
+      .map(({ actor, base, benchmarks, showPin }) => {
+        const leftMinus = pct(benchmarks.minMinus);
+        const wMinus = pct(axisMin + (benchmarks.neutral0 - benchmarks.minMinus));
+        const leftNeutral = pct(benchmarks.neutral0);
+        const wNeutral = pct(axisMin + (benchmarks.neutral32 - benchmarks.neutral0));
+        const leftPlus = pct(benchmarks.neutral32);
+        const wPlus = pct(axisMin + (benchmarks.maxPlus - benchmarks.neutral32));
+        const clampedPin = Math.min(axisMax, Math.max(axisMin, actor.speedStat));
+
+        return `
+          <div class="speed-range-row side-${actor.side}">
+            <div class="speed-range-meta">
+              <img src="${escapeHtml(getPokemonSpriteUrl(actor.species))}" alt="" width="24" height="24" />
+              <div class="speed-range-meta-text">
+                <div class="speed-range-name-line">
+                  <strong>${escapeHtml(actor.species)}</strong>
+                  <span class="sr-side-tag is-${actor.side}">${
+          actor.side === 'ally' ? 'Ally' : 'Foe'
+        }</span>
+                  <span class="sr-base-pill">Base ${base}</span>
+                </div>
+                <div class="sr-ticks">
+                  <span title="0 IV / 0 SP / -Spe">${benchmarks.minMinus} (-Spe)</span>
+                  <span title="31 IV / 0 SP / Neutral">${benchmarks.neutral0} (0 SP)</span>
+                  <span title="31 IV / 32 SP / Neutral">${benchmarks.neutral32} (32 SP)</span>
+                  <span title="31 IV / 32 SP / +Spe">${benchmarks.maxPlus} (+Spe)</span>
+                </div>
+              </div>
+            </div>
+            <div class="speed-range-track" aria-label="${escapeHtml(
+              actor.species
+            )} Base ${base} Lv.50 range ${benchmarks.minMinus} to ${benchmarks.maxPlus}">
+              <div
+                class="sr-seg sr-seg-minus"
+                style="left:${leftMinus}; width:${wMinus};"
+                title="-Spe (0 IV, 0 SP): ${benchmarks.minMinus} → ${benchmarks.neutral0 - 1}"
+              ></div>
+              <div
+                class="sr-seg sr-seg-neutral"
+                style="left:${leftNeutral}; width:${wNeutral};"
+                title="Neutral (0 → 32 SP): ${benchmarks.neutral0} → ${benchmarks.neutral32}"
+              ></div>
+              <div
+                class="sr-seg sr-seg-plus"
+                style="left:${leftPlus}; width:${wPlus};"
+                title="+Spe (32 SP): ${benchmarks.neutral32 + 1} → ${benchmarks.maxPlus}"
+              ></div>
+              <span class="sr-bound is-min" style="left:${leftMinus};">${benchmarks.minMinus}</span>
+              <span class="sr-bound is-max" style="left:${pct(benchmarks.maxPlus)};">${
+          benchmarks.maxPlus
+        }</span>
+              ${
+                showPin
+                  ? `<span class="sr-pin is-${actor.side}" style="left:${pct(
+                      clampedPin
+                    )};" title="Actual unmodified Lv.50 Speed: ${actor.speedStat}"><em>${
+                      actor.speedStat
+                    }</em></span>`
+                  : ''
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    return `
+      <div class="speed-range-card">
+        <div class="speed-range-head">
+          <div>
+            <strong>Base Speed &amp; Lv.50 Range (0–32 SP)</strong>
+            <span class="speed-range-sub">Compare natural Lv.50 tiers before field modifiers</span>
+          </div>
+          <div class="speed-range-legend">
+            <span class="legend-item"><i class="leg-swatch is-minus"></i>-Spe (0 SP)</span>
+            <span class="legend-item"><i class="leg-swatch is-neutral"></i>0 → 32 SP</span>
+            <span class="legend-item"><i class="leg-swatch is-plus"></i>+Spe (32 SP)</span>
+            <span class="legend-item"><i class="leg-pin"></i>Exact Lv.50</span>
+          </div>
+        </div>
+        <div class="speed-range-rows">${rowsHtml}</div>
       </div>
     `;
   }
@@ -444,6 +633,24 @@ export class BattlePuzzleView {
               : 'Drag Pokémon onto Tier #1–#4 (drop 2+ into the same tier for a Training-Dependent Tie), or click arena cards.'
           }
         </div>
+        <div class="turn-order-hints-bar" role="group" aria-label="Turn order hints">
+          <span class="hints-bar-label">Hints:</span>
+          <button type="button" class="btn btn-sm ${
+            this.hintSpeedFactors ? 'is-hint-active' : ''
+          }" id="btn-hint-speed-factors">
+            ${this.hintSpeedFactors ? '1. Speed Factors Highlighted ✓' : '1. Highlight Speed Factors'}
+          </button>
+          <button type="button" class="btn btn-sm" id="btn-reveal-speeds" ${
+            this.revealFoeSpeeds ? 'disabled' : ''
+          }>
+            ${this.revealFoeSpeeds ? '2. Opponent Speeds Shown ✓' : '2. Exact Opponent Speeds'}
+          </button>
+          <button type="button" class="btn btn-sm ${
+            this.revealMovePriorities ? 'is-hint-active' : ''
+          }" id="btn-hint-priorities">
+            ${this.revealMovePriorities ? '3. Move Priorities Shown ✓' : '3. Show Move Priorities'}
+          </button>
+        </div>
         <div class="tray-actions">
           <button type="button" class="btn btn-sm" id="btn-order-undo" ${
             placedCount === 0 ? 'disabled' : ''
@@ -451,12 +658,6 @@ export class BattlePuzzleView {
           <button type="button" class="btn btn-sm btn-ghost" id="btn-order-clear" ${
             placedCount === 0 ? 'disabled' : ''
           }>Clear</button>
-          <button type="button" class="btn btn-sm" id="btn-reveal-speeds" ${
-            this.revealFoeSpeeds ? 'disabled' : ''
-          }>${this.revealFoeSpeeds ? 'Foe Speeds Revealed' : 'Reveal Opponent Speeds'}</button>
-          <button type="button" class="btn btn-sm" id="btn-battle-hint">${
-            this.hintOpen ? 'Hide Hint' : 'Hint'
-          }</button>
           <button type="button" class="btn btn-primary" id="btn-submit-order" ${
             ready ? '' : 'disabled'
           }>Lock In Turn Tiers</button>
@@ -1107,13 +1308,13 @@ export class BattlePuzzleView {
             </div>
           </div>
 
+          ${this.renderSpeedRangeGraphic(scenario)}
+
           ${
-            this.hintOpen
-              ? `<div class="battle-hint-banner"><strong>Tactical Hint:</strong> ${
-                  scenario.mode === 'best-play'
-                    ? `${escapeHtml(scenario.setupSummary)} `
-                    : ''
-                }${escapeHtml(scenario.hint)}</div>`
+            scenario.mode === 'best-play' && this.hintOpen
+              ? `<div class="battle-hint-banner"><strong>Tactical Hint:</strong> ${escapeHtml(
+                  scenario.setupSummary
+                )} ${escapeHtml(scenario.hint)}</div>`
               : ''
           }
 
@@ -1247,6 +1448,7 @@ export class BattlePuzzleView {
       if (dragRootEl) {
         const cards: TurnOrderCardInfo[] = scenario.actors.map((actor) => {
           const move = actor.selectedMove;
+          const effPrio = move ? getEffectivePriority(actor, move, scenario.field) : null;
           const showExactSpeed =
             actor.side === 'ally' ||
             this.revealFoeSpeeds ||
@@ -1258,6 +1460,10 @@ export class BattlePuzzleView {
             species: actor.species,
             side: actor.side,
             moveName: move?.name ?? 'Move',
+            priorityLabel:
+              this.revealMovePriorities && effPrio
+                ? `Prio ${formatPriorityBadge(effPrio.priority)}`
+                : null,
             spriteUrl: getPokemonSpriteUrl(actor.species),
             typeColor: typeColor(move?.type ?? actor.types[0] ?? 'Normal'),
             speedLabel: showExactSpeed ? `Spe ${actor.speedStat}` : 'Spe ???',
@@ -1275,6 +1481,24 @@ export class BattlePuzzleView {
           },
         });
       }
+
+      this.container.querySelector('#btn-hint-speed-factors')?.addEventListener('click', () => {
+        this.hintSpeedFactors = !this.hintSpeedFactors;
+        if (this.hintSpeedFactors && !this.progress.hintsUsedById[scenario.id]) {
+          this.progress.hintsUsedById[scenario.id] = true;
+          saveBattleProgress(this.progress);
+        }
+        this.render();
+      });
+
+      this.container.querySelector('#btn-hint-priorities')?.addEventListener('click', () => {
+        this.revealMovePriorities = !this.revealMovePriorities;
+        if (this.revealMovePriorities && !this.progress.hintsUsedById[scenario.id]) {
+          this.progress.hintsUsedById[scenario.id] = true;
+          saveBattleProgress(this.progress);
+        }
+        this.render();
+      });
 
       this.container.querySelector('#btn-order-undo')?.addEventListener('click', () => {
         for (let i = this.pickedTiers.length - 1; i >= 0; i--) {

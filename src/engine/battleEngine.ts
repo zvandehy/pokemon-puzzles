@@ -95,11 +95,26 @@ export interface TurnTierStep {
   entries: TurnTierEntry[];
 }
 
+export interface Lv50SpeedBenchmarks {
+  minMinus: number;
+  neutral0: number;
+  neutral32: number;
+  maxPlus: number;
+}
+
+/** Return Lv.50 Speed benchmarks from 0 SP (-Spe) through 0->32 SP Neutral to 32 SP (+Spe). */
+export function getLv50SpeedBenchmarks(baseSpeed: number): Lv50SpeedBenchmarks {
+  const minMinus = Math.floor((baseSpeed + 5) * 0.9);
+  const neutral0 = baseSpeed + 20;
+  const neutral32 = baseSpeed + 52;
+  const maxPlus = Math.floor(neutral32 * 1.1);
+  return { minMinus, neutral0, neutral32, maxPlus };
+}
+
 /** Return the full legal Lv.50 Speed range (Min -Spe/0 SP to Max +Spe/32 SP). */
 export function getLv50SpeedRange(baseSpeed: number): { min: number; max: number } {
-  const min = Math.floor((Math.floor((2 * baseSpeed * 50) / 100) + 5) * 0.9);
-  const max = Math.floor((Math.floor(((2 * baseSpeed + 31 + 63) * 50) / 100) + 5) * 1.1);
-  return { min, max };
+  const { minMinus, maxPlus } = getLv50SpeedBenchmarks(baseSpeed);
+  return { min: minMinus, max: maxPlus };
 }
 
 function applySpeedModifiers(
