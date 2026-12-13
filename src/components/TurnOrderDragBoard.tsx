@@ -8,8 +8,6 @@ export interface TurnOrderCardInfo {
   species: string;
   side: 'ally' | 'foe';
   moveName: string;
-  basePriority: number;
-  isPriorityMod: boolean;
   spriteUrl: string;
   typeColor: string;
   speedLabel: string;
@@ -62,11 +60,6 @@ function buildBoardState(
 
   const unplaced = cards.map((c) => c.slot).filter((s) => !placed.has(s));
   return { unplaced, lanes };
-}
-
-function formatPriorityShort(prio: number, isMod: boolean): string {
-  const base = prio === 0 ? 'P0' : prio > 0 ? `+${prio}` : `${prio}`;
-  return isMod ? `${base}*` : base;
 }
 
 function truncateText(text: string, maxLen: number): string {
@@ -227,7 +220,7 @@ function TurnOrderDragBoardInner({
   const draggableBoard: Draggable<TierBoardState> = ({ state, d, draggedId }) => {
     const m = computeBoardMetrics(boardWidth, state);
     const cardTextMax = m.cardW >= 155 ? 14 : 11;
-    const moveTextMax = m.cardW >= 155 ? 12 : 9;
+    const moveTextMax = m.cardW >= 155 ? 16 : 12;
 
     const renderPokemonCard = (
       slot: PokemonSlotId,
@@ -300,10 +293,7 @@ function TurnOrderDragBoardInner({
             fill="#374151"
             style={{ pointerEvents: 'none', userSelect: 'none' }}
           >
-            {`${truncateText(info.moveName, moveTextMax)} (${formatPriorityShort(
-              info.basePriority,
-              info.isPriorityMod
-            )})`}
+            {truncateText(info.moveName, moveTextMax)}
           </text>
           <text
             transform={translate(50, 46)}

@@ -4,7 +4,6 @@ import {
   type TurnOrderCardInfo,
 } from '../components/TurnOrderDragBoard';
 import {
-  getEffectivePriority,
   getLv50SpeedRange,
   resolveTurnTiers,
   type TurnTierStep,
@@ -365,22 +364,14 @@ export class BattlePuzzleView {
 
     const moveIntentHtml =
       scenario.mode === 'turn-order' && actor.selectedMove
-        ? (() => {
-            const effPrio = getEffectivePriority(actor, actor.selectedMove, scenario.field);
-            return `
-              <div class="move-intent-pill" style="border-left-color:${typeColor(
-                actor.selectedMove.type
-              )};">
-                <span class="move-intent-label">Move</span>
-                <strong>${escapeHtml(actor.selectedMove.name)}</strong>
-                <span class="prio-tag">Base Prio ${escapeHtml(
-                  formatPriorityBadge(actor.selectedMove.priority)
-                )}${
-              effPrio.priority !== actor.selectedMove.priority ? ' · Mod' : ''
-            }</span>
-              </div>
-            `;
-          })()
+        ? `
+            <div class="move-intent-pill" style="border-left-color:${typeColor(
+              actor.selectedMove.type
+            )};">
+              <span class="move-intent-label">Move</span>
+              <strong>${escapeHtml(actor.selectedMove.name)}</strong>
+            </div>
+          `
         : '';
 
     return `
@@ -1256,8 +1247,6 @@ export class BattlePuzzleView {
       if (dragRootEl) {
         const cards: TurnOrderCardInfo[] = scenario.actors.map((actor) => {
           const move = actor.selectedMove;
-          const effPrio = move ? getEffectivePriority(actor, move, scenario.field) : null;
-          const basePrio = effPrio ? effPrio.priority : move?.priority ?? 0;
           const showExactSpeed =
             actor.side === 'ally' ||
             this.revealFoeSpeeds ||
@@ -1269,8 +1258,6 @@ export class BattlePuzzleView {
             species: actor.species,
             side: actor.side,
             moveName: move?.name ?? 'Move',
-            basePriority: basePrio,
-            isPriorityMod: Boolean(move && effPrio && effPrio.priority !== move.priority),
             spriteUrl: getPokemonSpriteUrl(actor.species),
             typeColor: typeColor(move?.type ?? actor.types[0] ?? 'Normal'),
             speedLabel: showExactSpeed ? `Spe ${actor.speedStat}` : 'Spe ???',
