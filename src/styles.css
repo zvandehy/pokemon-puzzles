@@ -2734,44 +2734,53 @@ dialog::backdrop {
 }
 
 .sr-bound.is-min {
-  transform: translateX(calc(-100% - 11px));
+  transform: translateX(calc(-100% - 15px));
 }
 
 .sr-bound.is-max {
-  transform: translateX(11px);
+  transform: translateX(15px);
 }
 
 .sr-pin {
   position: absolute;
   top: 4px;
-  width: 14px;
+  width: 0;
   height: 14px;
-  transform: translateX(-50%) rotate(45deg);
-  border: 2px solid #ffffff;
-  border-radius: 2px;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
   z-index: 2;
 }
 
-.sr-pin.is-ally {
+.sr-pin::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -7px;
+  width: 14px;
+  height: 14px;
+  transform: rotate(45deg);
+  border: 2px solid #ffffff;
+  border-radius: 2px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
+}
+
+.sr-pin.is-ally::before {
   background: #16a34a;
 }
 
-.sr-pin.is-foe {
+.sr-pin.is-foe::before {
   background: #dc2626;
 }
 
 .sr-pin em {
   position: absolute;
-  top: -15px;
-  left: 50%;
-  transform: translateX(-50%) rotate(-45deg);
+  top: -13px;
+  left: 0;
+  transform: translateX(-50%);
   font-style: normal;
   font-family: var(--font-mono);
   font-size: 0.62rem;
   font-weight: 800;
   color: #0f172a;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.94);
   padding: 0 3px;
   border-radius: 3px;
   white-space: nowrap;
