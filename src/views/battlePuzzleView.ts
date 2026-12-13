@@ -102,7 +102,7 @@ export class BattlePuzzleView {
 
   private hintOpen = false;
   private revealFoeSpeeds = false;
-  private pickedTiers: PokemonSlotId[][] = [];
+  private pickedTiers: PokemonSlotId[][] = [[], [], [], []];
   private revealedOrderSolution = false;
 
   private activeCommandAlly: AllySlot = 'ally-1';
@@ -159,7 +159,7 @@ export class BattlePuzzleView {
   private resetInteractionState(): void {
     this.hintOpen = false;
     this.revealFoeSpeeds = false;
-    this.pickedTiers = [];
+    this.pickedTiers = [[], [], [], []];
     this.revealedOrderSolution = false;
     this.activeCommandAlly = 'ally-1';
     this.commandSelections = {
@@ -213,16 +213,19 @@ export class BattlePuzzleView {
   }
 
   private removeSlotFromTiers(slot: PokemonSlotId): void {
-    this.pickedTiers = this.pickedTiers
-      .map((tier) => tier.filter((s) => s !== slot))
-      .filter((tier) => tier.length > 0);
+    this.pickedTiers = this.pickedTiers.map((tier) => tier.filter((s) => s !== slot));
   }
 
   private toggleSlotInTiers(slot: PokemonSlotId): void {
     if (this.isSlotPlaced(slot)) {
       this.removeSlotFromTiers(slot);
     } else {
-      this.pickedTiers.push([slot]);
+      const emptyIdx = this.pickedTiers.findIndex((tier) => tier.length === 0);
+      if (emptyIdx !== -1) {
+        this.pickedTiers[emptyIdx].push(slot);
+      } else {
+        this.pickedTiers[0].push(slot);
+      }
     }
     this.submissionFeedback = null;
     this.render();
@@ -771,15 +774,16 @@ export class BattlePuzzleView {
 
   private handleTurnOrderSubmit(scenario: BattleScenario): void {
     const expectedTiers = resolveTurnTiers(scenario.actors, scenario.field, this.revealFoeSpeeds);
-    const totalPlaced = this.pickedTiers.reduce((acc, t) => acc + t.length, 0);
+    const submittedTiers = this.pickedTiers.filter((t) => t.length > 0);
+    const totalPlaced = submittedTiers.reduce((acc, t) => acc + t.length, 0);
     if (totalPlaced !== scenario.actors.length) return;
 
     this.progress.attemptsById[scenario.id] = (this.progress.attemptsById[scenario.id] ?? 0) + 1;
 
     const isExactMatch =
-      this.pickedTiers.length === expectedTiers.length &&
+      submittedTiers.length === expectedTiers.length &&
       expectedTiers.every((expTier, idx) => {
-        const pickedSet = new Set(this.pickedTiers[idx]);
+        const pickedSet = new Set(submittedTiers[idx]);
         if (pickedSet.size !== expTier.entries.length) return false;
         return expTier.entries.every((e) => pickedSet.has(e.slot));
       });
@@ -812,9 +816,9 @@ export class BattlePuzzleView {
       saveBattleProgress(this.progress);
       const hasAnyExpectedOverlap = expectedTiers.some((t) => t.isOverlappingTier);
       const mismatchHint =
-        !this.revealFoeSpeeds && hasAnyExpectedOverlap && this.pickedTiers.length !== expectedTiers.length
+        !this.revealFoeSpeeds && hasAnyExpectedOverlap && submittedTiers.length !== expectedTiers.length
           ? 'Check if two Pokémon in the same priority bracket have overlapping Lv.50 Speed ranges—drag both into the same tier to mark a Tie!'
-          : !this.revealFoeSpeeds && !hasAnyExpectedOverlap && this.pickedTiers.length !== expectedTiers.length
+          : !this.revealFoeSpeeds && !hasAnyExpectedOverlap && submittedTiers.length !== expectedTiers.length
             ? 'Check base Speed ranges—no two Pokémon in the same priority bracket overlap here, so none should be merged into a Tie!'
             : 'Check priority brackets, Trick Room reversal, or Speed modifiers on one of your tiers.';
       this.submissionFeedback = {
@@ -1286,17 +1290,18 @@ export class BattlePuzzleView {
       }
 
       this.container.querySelector('#btn-order-undo')?.addEventListener('click', () => {
-        const last = this.pickedTiers[this.pickedTiers.length - 1];
-        if (last) {
-          last.pop();
-          if (last.length === 0) this.pickedTiers.pop();
+        for (let i = this.pickedTiers.length - 1; i >= 0; i--) {
+          if (this.pickedTiers[i].length > 0) {
+            this.pickedTiers[i].pop();
+            break;
+          }
         }
         this.submissionFeedback = null;
         this.render();
       });
 
       this.container.querySelector('#btn-order-clear')?.addEventListener('click', () => {
-        this.pickedTiers = [];
+        this.pickedTiers = [[], [], [], []];
         this.submissionFeedback = null;
         this.render();
       });
@@ -1305,8 +1310,9 @@ export class BattlePuzzleView {
         this.revealFoeSpeeds = true;
         this.progress.hintsUsedById[scenario.id] = true;
         saveBattleProgress(this.progress);
-        // Split any merged tiers since exact speeds are now visible
-        this.pickedTiers = this.pickedTiers.flatMap((tier) => tier.map((slot) => [slot]));
+        // Split any merged tiers into individual lanes since exact speeds are now visible
+        const flat = this.pickedTiers.flat();
+        this.pickedTiers = [0, 1, 2, 3].map((i) => (flat[i] ? [flat[i]] : []));
         this.submissionFeedback = null;
         this.render();
       });

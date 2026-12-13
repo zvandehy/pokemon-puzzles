@@ -438,8 +438,7 @@ function TurnOrderDragBoardInner({
         width={boardWidth}
         height={metrics.totalH}
         onDropState={(nextState) => {
-          const compacted = nextState.lanes.filter((lane) => lane.length > 0);
-          onChangeTiers(compacted);
+          onChangeTiers(cloneLanes(nextState.lanes));
         }}
       />
     </div>
