@@ -74,74 +74,61 @@ function truncateText(text: string, maxLen: number): string {
   return `${text.slice(0, maxLen - 1)}…`;
 }
 
-function buildCandidateStates(
+function buildBenchTargetState(state: TierBoardState, slot: PokemonSlotId): TierBoardState {
+  if (state.unplaced.includes(slot)) return state;
+  const nextLanes = cloneLanes(state.lanes);
+  for (let i = 0; i < 4; i++) {
+    nextLanes[i] = nextLanes[i].filter((s) => s !== slot);
+  }
+  return {
+    unplaced: [...state.unplaced, slot],
+    lanes: nextLanes,
+  };
+}
+
+function buildLaneTargetState(
   state: TierBoardState,
   slot: PokemonSlotId,
+  targetLaneIdx: number,
   revealFoeSpeeds: boolean
-): TierBoardState[] {
-  const candidates: TierBoardState[] = [state];
+): TierBoardState {
+  if (state.lanes[targetLaneIdx].includes(slot)) return state;
 
   const sourceLaneIdx = state.lanes.findIndex((lane) => lane.includes(slot));
   const inUnplaced = sourceLaneIdx === -1;
 
-  // Option A: Drop back into Bench / Unplaced (if currently in a tier lane)
-  if (!inUnplaced) {
+  if (!revealFoeSpeeds) {
+    const nextUnplaced = state.unplaced.filter((s) => s !== slot);
     const nextLanes = cloneLanes(state.lanes);
-    nextLanes[sourceLaneIdx] = nextLanes[sourceLaneIdx].filter((s) => s !== slot);
-    candidates.push({
-      unplaced: [...state.unplaced, slot],
-      lanes: nextLanes,
-    });
+    if (!inUnplaced) {
+      nextLanes[sourceLaneIdx] = nextLanes[sourceLaneIdx].filter((s) => s !== slot);
+    }
+    nextLanes[targetLaneIdx].push(slot);
+    return { unplaced: nextUnplaced, lanes: nextLanes };
   }
 
-  // Option B: Drop into each of the 4 Tier lanes
-  for (let targetLaneIdx = 0; targetLaneIdx < 4; targetLaneIdx++) {
-    if (revealFoeSpeeds) {
-      // Exact speeds revealed -> strict 1 Pokemon per tier (swap if occupied)
-      const targetLane = state.lanes[targetLaneIdx];
-      if (targetLane.length === 0) {
-        const nextLanes = cloneLanes(state.lanes);
-        const nextUnplaced = state.unplaced.filter((s) => s !== slot);
-        if (!inUnplaced) {
-          nextLanes[sourceLaneIdx] = nextLanes[sourceLaneIdx].filter((s) => s !== slot);
-        }
-        nextLanes[targetLaneIdx] = [slot];
-        candidates.push({ unplaced: nextUnplaced, lanes: nextLanes });
-      } else if (targetLane[0] !== slot) {
-        const displaced = targetLane[0];
-        const nextLanes = cloneLanes(state.lanes);
-        let nextUnplaced = state.unplaced.filter((s) => s !== slot);
-        if (!inUnplaced) {
-          nextLanes[sourceLaneIdx] = nextLanes[sourceLaneIdx].map((s) =>
-            s === slot ? displaced : s
-          );
-        } else {
-          nextUnplaced = state.unplaced.map((s) => (s === slot ? displaced : s));
-        }
-        nextLanes[targetLaneIdx] = [slot];
-        candidates.push({ unplaced: nextUnplaced, lanes: nextLanes });
-      }
-    } else {
-      // Opponent speeds hidden -> multiple Pokemon allowed in same tier (Tie)
-      const baseUnplaced = state.unplaced.filter((s) => s !== slot);
-      const baseLanes = cloneLanes(state.lanes);
-      if (!inUnplaced) {
-        baseLanes[sourceLaneIdx] = baseLanes[sourceLaneIdx].filter((s) => s !== slot);
-      }
+  // Exact speeds revealed -> strict 1 Pokemon per tier (swap if occupied)
+  const targetLane = state.lanes[targetLaneIdx];
+  const nextLanes = cloneLanes(state.lanes);
+  let nextUnplaced = state.unplaced.filter((s) => s !== slot);
 
-      const targetLen = baseLanes[targetLaneIdx].length;
-      for (let insertIdx = 0; insertIdx <= targetLen; insertIdx++) {
-        const lanesCopy = cloneLanes(baseLanes);
-        lanesCopy[targetLaneIdx].splice(insertIdx, 0, slot);
-        candidates.push({
-          unplaced: baseUnplaced,
-          lanes: lanesCopy,
-        });
-      }
+  if (targetLane.length === 0) {
+    if (!inUnplaced) {
+      nextLanes[sourceLaneIdx] = nextLanes[sourceLaneIdx].filter((s) => s !== slot);
+    }
+  } else {
+    const displaced = targetLane[0];
+    if (!inUnplaced) {
+      nextLanes[sourceLaneIdx] = nextLanes[sourceLaneIdx].map((s) =>
+        s === slot ? displaced : s
+      );
+    } else {
+      nextUnplaced = state.unplaced.map((s) => (s === slot ? displaced : s));
     }
   }
 
-  return candidates;
+  nextLanes[targetLaneIdx] = [slot];
+  return { unplaced: nextUnplaced, lanes: nextLanes };
 }
 
 const LANE_TITLES = [
@@ -260,7 +247,19 @@ function TurnOrderDragBoardInner({
           dragologyZIndex={isDragging ? '/1' : false}
           dragologyOnDrag={() =>
             d
-              .closest(buildCandidateStates(state, slot, revealFoeSpeeds))
+              .closest([
+                d.dropTarget('bench-lane', buildBenchTargetState(state, slot), {
+                  boundsState: state,
+                }),
+                ...[0, 1, 2, 3].map((laneIdx) =>
+                  d.dropTarget(
+                    `tier-lane-${laneIdx}`,
+                    buildLaneTargetState(state, slot, laneIdx, revealFoeSpeeds),
+                    { boundsState: state }
+                  )
+                ),
+              ])
+              .whenFar(state)
               .withFloating({ ghost: { opacity: 0.3 } })
           }
         >
