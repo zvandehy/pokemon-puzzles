@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PokéGrid — Competitive Pokémon Crossword &amp; Puzzle Studio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=JetBrains+Mono:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <header class="top-header">
+        <div class="header-inner">
+          <div class="brand-lockup">
+            <span class="brand-mark" aria-hidden="true">PG</span>
+            <div>
+              <h1 class="brand-title">PokéGrid</h1>
+              <p class="brand-subtitle">Competitive Pokémon Crossword &amp; Puzzle Craft Studio</p>
+            </div>
+          </div>
+          <nav class="main-nav" role="tablist" aria-label="Workspace modes">
+            <button
+              type="button"
+              class="nav-tab is-active"
+              role="tab"
+              id="tab-play"
+              aria-selected="true"
+              aria-controls="panel-play"
+              data-view="play"
+            >
+              Play &amp; Study
+            </button>
+            <button
+              type="button"
+              class="nav-tab"
+              role="tab"
+              id="tab-battle"
+              aria-selected="false"
+              aria-controls="panel-battle"
+              data-view="battle"
+            >
+              Battle Puzzles
+            </button>
+            <button
+              type="button"
+              class="nav-tab"
+              role="tab"
+              id="tab-study"
+              aria-selected="false"
+              aria-controls="panel-study"
+              data-view="study"
+            >
+              Study Deck
+            </button>
+            <button
+              type="button"
+              class="nav-tab"
+              role="tab"
+              id="tab-studio"
+              aria-selected="false"
+              aria-controls="panel-studio"
+              data-view="studio"
+            >
+              Puzzle Studio
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      <main class="main-workspace">
+        <section
+          id="panel-play"
+          class="view-panel is-active"
+          role="tabpanel"
+          aria-labelledby="tab-play"
+        ></section>
+        <section
+          id="panel-battle"
+          class="view-panel"
+          role="tabpanel"
+          aria-labelledby="tab-battle"
+          hidden
+        ></section>
+        <section
+          id="panel-study"
+          class="view-panel"
+          role="tabpanel"
+          aria-labelledby="tab-study"
+          hidden
+        ></section>
+        <section
+          id="panel-studio"
+          class="view-panel"
+          role="tabpanel"
+          aria-labelledby="tab-studio"
+          hidden
+        ></section>
+      </main>
+    </div>
+
+    <dialog id="complete-dialog" closedby="any" aria-labelledby="complete-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <span class="modal-kicker">Match Sheet Verified</span>
+          <h1 id="complete-title" class="modal-title">Puzzle Solved!</h1>
+        </div>
+        <p id="complete-summary" class="modal-summary"></p>
+        <div id="complete-stats" class="modal-stats"></div>
+        <div id="complete-lesson" class="modal-lesson"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary" id="btn-modal-study" autofocus>
+            Review in Study Deck
+          </button>
+          <button type="button" class="btn btn-secondary" id="btn-modal-studio">
+            Design in Puzzle Studio
+          </button>
+          <form method="dialog">
+            <button type="submit" class="btn btn-ghost">Close</button>
+          </form>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
