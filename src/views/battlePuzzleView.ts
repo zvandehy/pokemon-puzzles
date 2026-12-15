@@ -103,6 +103,7 @@ export class BattlePuzzleView {
 
   private hintOpen = false;
   private hintSpeedFactors = false;
+  private revealSpeedRanges = false;
   private revealFoeSpeeds = false;
   private revealMovePriorities = false;
   private pickedTiers: PokemonSlotId[][] = [[], [], [], []];
@@ -162,6 +163,7 @@ export class BattlePuzzleView {
   private resetInteractionState(): void {
     this.hintOpen = false;
     this.hintSpeedFactors = false;
+    this.revealSpeedRanges = false;
     this.revealFoeSpeeds = false;
     this.revealMovePriorities = false;
     this.pickedTiers = [[], [], [], []];
@@ -507,7 +509,9 @@ export class BattlePuzzleView {
   }
 
   private renderSpeedRangeGraphic(scenario: BattleScenario): string {
-    if (scenario.mode !== 'turn-order') return '';
+    const showGraphic =
+      this.revealSpeedRanges || this.revealedOrderSolution || Boolean(this.submissionFeedback?.ok);
+    if (scenario.mode !== 'turn-order' || !showGraphic) return '';
 
     const entries = scenario.actors
       .map((actor) => {
@@ -640,15 +644,28 @@ export class BattlePuzzleView {
           }" id="btn-hint-speed-factors">
             ${this.hintSpeedFactors ? '1. Speed Factors Highlighted ✓' : '1. Highlight Speed Factors'}
           </button>
+          <button type="button" class="btn btn-sm ${
+            this.revealSpeedRanges || this.revealedOrderSolution || this.submissionFeedback?.ok
+              ? 'is-hint-active'
+              : ''
+          }" id="btn-hint-speed-ranges" ${
+            this.revealedOrderSolution || this.submissionFeedback?.ok ? 'disabled' : ''
+          }>
+            ${
+              this.revealSpeedRanges || this.revealedOrderSolution || this.submissionFeedback?.ok
+                ? '2. Base Speed Ranges Shown ✓'
+                : '2. Show Base Speed Ranges'
+            }
+          </button>
           <button type="button" class="btn btn-sm" id="btn-reveal-speeds" ${
             this.revealFoeSpeeds ? 'disabled' : ''
           }>
-            ${this.revealFoeSpeeds ? '2. Opponent Speeds Shown ✓' : '2. Exact Opponent Speeds'}
+            ${this.revealFoeSpeeds ? '3. Opponent Speeds Shown ✓' : '3. Exact Opponent Speeds'}
           </button>
           <button type="button" class="btn btn-sm ${
             this.revealMovePriorities ? 'is-hint-active' : ''
           }" id="btn-hint-priorities">
-            ${this.revealMovePriorities ? '3. Move Priorities Shown ✓' : '3. Show Move Priorities'}
+            ${this.revealMovePriorities ? '4. Move Priorities Shown ✓' : '4. Show Move Priorities'}
           </button>
         </div>
         <div class="tray-actions">
@@ -1485,6 +1502,15 @@ export class BattlePuzzleView {
       this.container.querySelector('#btn-hint-speed-factors')?.addEventListener('click', () => {
         this.hintSpeedFactors = !this.hintSpeedFactors;
         if (this.hintSpeedFactors && !this.progress.hintsUsedById[scenario.id]) {
+          this.progress.hintsUsedById[scenario.id] = true;
+          saveBattleProgress(this.progress);
+        }
+        this.render();
+      });
+
+      this.container.querySelector('#btn-hint-speed-ranges')?.addEventListener('click', () => {
+        this.revealSpeedRanges = !this.revealSpeedRanges;
+        if (this.revealSpeedRanges && !this.progress.hintsUsedById[scenario.id]) {
           this.progress.hintsUsedById[scenario.id] = true;
           saveBattleProgress(this.progress);
         }
