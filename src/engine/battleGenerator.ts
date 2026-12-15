@@ -380,11 +380,11 @@ export function generateTurnOrderScenario(
       formatLabel: 'VGC Doubles · Reg M-D',
       conceptTags: Array.from(chosenMods).slice(0, 4),
       objective:
-        'Order all 4 Pokémon into Turn Tiers. Opponents’ exact Speeds are hidden—if two Pokémon in the same priority bracket have overlapping Speed ranges, merge them into the same Tier!',
+        'Click all 4 Pokémon in order from first to last. When opposing Speed ranges overlap, either order between them is accepted and flagged!',
       setupSummary:
-        'Your team’s exact Speeds are visible; opponents show Spe ??? (use Reveal Opponent Speeds to inspect exact numbers). Factor in base Speed tiers, priority, field state, items, and status.',
+        'Your team’s exact Speeds are visible; opponents show Spe ??? (use Hint 3 to reveal unmodified opponent Speeds). Factor in base Speed tiers, priority, field state, items, and status.',
       hint: hasHiddenOverlap
-        ? `At least two Pokémon share overlapping Lv.50 Speed ranges in the same priority bracket—merge them with ⇔ Tie unless modifiers separate them!`
+        ? `At least two Pokémon share overlapping Lv.50 Speed ranges in the same priority bracket—either order between them will be accepted and flagged unless modifiers separate them!`
         : steps[0].effectivePriority !== 0
           ? `Highest effective priority acts first (${steps[0].species} is at ${
               steps[0].effectivePriority > 0 ? `+${steps[0].effectivePriority}` : steps[0].effectivePriority

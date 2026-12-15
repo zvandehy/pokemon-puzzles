@@ -1,8 +1,3 @@
-import type { Root } from 'react-dom/client';
-import {
-  mountTurnOrderDragBoard,
-  type TurnOrderCardInfo,
-} from '../components/TurnOrderDragBoard';
 import {
   getEffectivePriority,
   getLv50SpeedBenchmarks,
@@ -106,7 +101,7 @@ export class BattlePuzzleView {
   private revealSpeedRanges = false;
   private revealFoeSpeeds = false;
   private revealMovePriorities = false;
-  private pickedTiers: PokemonSlotId[][] = [[], [], [], []];
+  private pickedOrder: PokemonSlotId[] = [];
   private revealedOrderSolution = false;
 
   private activeCommandAlly: AllySlot = 'ally-1';
@@ -119,6 +114,7 @@ export class BattlePuzzleView {
     ok: boolean;
     headline: string;
     detail: string;
+    tieFlags?: string[];
     tiers?: TurnTierStep[];
     breakdown?: string[];
   } | null = null;
@@ -127,7 +123,6 @@ export class BattlePuzzleView {
   private reportsDrawerOpen = false;
   private reportCategory: IssueCategory = 'immunity';
   private reportNote = '';
-  private dragBoardRoot: Root | null = null;
   private submittedReport: PuzzleIssueReport | null = null;
   private submittedIssueUrl: string | null = null;
   private submittedIssueNumber: number | null = null;
@@ -166,7 +161,7 @@ export class BattlePuzzleView {
     this.revealSpeedRanges = false;
     this.revealFoeSpeeds = false;
     this.revealMovePriorities = false;
-    this.pickedTiers = [[], [], [], []];
+    this.pickedOrder = [];
     this.revealedOrderSolution = false;
     this.activeCommandAlly = 'ally-1';
     this.commandSelections = {
@@ -211,31 +206,50 @@ export class BattlePuzzleView {
     return 'Command BOTH allies on deep VGC boards (Commander Haze, Doodle + Slow Start, and double-target traps).';
   }
 
-  private findSlotTierIndex(slot: PokemonSlotId): number {
-    return this.pickedTiers.findIndex((tier) => tier.includes(slot));
+  private findSlotOrderIndex(slot: PokemonSlotId): number {
+    return this.pickedOrder.indexOf(slot);
   }
 
-  private isSlotPlaced(slot: PokemonSlotId): boolean {
-    return this.findSlotTierIndex(slot) !== -1;
-  }
-
-  private removeSlotFromTiers(slot: PokemonSlotId): void {
-    this.pickedTiers = this.pickedTiers.map((tier) => tier.filter((s) => s !== slot));
-  }
-
-  private toggleSlotInTiers(slot: PokemonSlotId): void {
-    if (this.isSlotPlaced(slot)) {
-      this.removeSlotFromTiers(slot);
-    } else {
-      const emptyIdx = this.pickedTiers.findIndex((tier) => tier.length === 0);
-      if (emptyIdx !== -1) {
-        this.pickedTiers[emptyIdx].push(slot);
-      } else {
-        this.pickedTiers[0].push(slot);
-      }
+  private toggleSlotInOrder(slot: PokemonSlotId): void {
+    if (this.pickedOrder.includes(slot)) {
+      this.pickedOrder = this.pickedOrder.filter((s) => s !== slot);
+    } else if (this.pickedOrder.length < 4) {
+      this.pickedOrder.push(slot);
     }
     this.submissionFeedback = null;
     this.render();
+  }
+
+  private buildTieFlags(expectedTiers: TurnTierStep[]): string[] {
+    const flags: string[] = [];
+    let rankCursor = 1;
+    for (const tier of expectedTiers) {
+      const startRank = rankCursor;
+      const endRank = rankCursor + tier.entries.length - 1;
+      rankCursor += tier.entries.length;
+      if (tier.isOverlappingTier && tier.entries.length > 1) {
+        const names = tier.entries.map((e) => e.species).join(' & ');
+        flags.push(
+          `${names} (Ranks #${startRank}–#${endRank} — overlapping Lv.50 Speed ranges; either order accepted)`
+        );
+      }
+    }
+    return flags;
+  }
+
+  private findOverlappingRankRange(slot: PokemonSlotId): string | null {
+    const tiers = this.submissionFeedback?.tiers;
+    if (!tiers || (!this.revealedOrderSolution && !this.submissionFeedback?.ok)) return null;
+    let rankCursor = 1;
+    for (const tier of tiers) {
+      const startRank = rankCursor;
+      const endRank = rankCursor + tier.entries.length - 1;
+      rankCursor += tier.entries.length;
+      if (tier.isOverlappingTier && tier.entries.some((e) => e.slot === slot)) {
+        return `#${startRank}–${endRank} Tie`;
+      }
+    }
+    return null;
   }
 
   private hasMatchingWeatherAbility(actor: BattleActor, weather: BattleScenario['field']['weather']): boolean {
@@ -385,14 +399,14 @@ export class BattlePuzzleView {
         }">${escapeHtml(actor.status)}</span>`
       : '';
 
-    const tierIdx = this.findSlotTierIndex(actor.slot);
-    const isTieTier = tierIdx !== -1 && this.pickedTiers[tierIdx].length > 1;
+    const orderIdx = this.findSlotOrderIndex(actor.slot);
+    const tieRangeLabel = this.findOverlappingRankRange(actor.slot);
     const orderBadge =
-      scenario.mode === 'turn-order' && tierIdx !== -1
-        ? `<span class="order-rank-badge ${isTieTier ? 'is-tie' : ''}">#${tierIdx + 1}${
-            isTieTier ? ' Tie' : ''
-          }</span>`
-        : '';
+      scenario.mode === 'turn-order' && tieRangeLabel
+        ? `<span class="order-rank-badge is-tie">${escapeHtml(tieRangeLabel)}</span>`
+        : scenario.mode === 'turn-order' && orderIdx !== -1
+          ? `<span class="order-rank-badge">#${orderIdx + 1}</span>`
+          : '';
 
     const showExactSpeed =
       scenario.mode === 'best-play' ||
@@ -410,7 +424,7 @@ export class BattlePuzzleView {
     let isClickableTarget = false;
 
     if (scenario.mode === 'turn-order') {
-      interactiveClass = tierIdx !== -1 ? 'is-order-picked' : 'is-order-pickable';
+      interactiveClass = orderIdx !== -1 ? 'is-order-picked' : 'is-order-pickable';
       isClickableTarget = true;
     } else {
       const actingSlot = this.getActiveCommandSlot(scenario);
@@ -618,25 +632,93 @@ export class BattlePuzzleView {
   }
 
   private renderTurnOrderControls(scenario: BattleScenario): string {
-    const placedCount = this.pickedTiers.reduce((acc, t) => acc + t.length, 0);
-    const ready = placedCount === scenario.actors.length;
+    const actorMap = new Map(scenario.actors.map((a) => [a.slot, a]));
+    const pickedCount = this.pickedOrder.length;
+    const ready = pickedCount === scenario.actors.length;
+    const slotLabels = ['#1 First', '#2', '#3', '#4 Last'];
+
+    const slotsHtml = slotLabels
+      .map((label, idx) => {
+        const slot = this.pickedOrder[idx];
+        const actor = slot ? actorMap.get(slot) : undefined;
+        if (!actor || !slot) {
+          return `
+            <div class="order-slot">
+              <span class="order-slot-num">${label}</span>
+              <span class="order-slot-empty">Click a Pokémon</span>
+            </div>
+          `;
+        }
+        const move = actor.selectedMove;
+        const effPrio = move ? getEffectivePriority(actor, move, scenario.field) : null;
+        const prioSuffix =
+          this.revealMovePriorities && effPrio
+            ? ` · Prio ${formatPriorityBadge(effPrio.priority)}`
+            : '';
+        return `
+          <button
+            type="button"
+            class="order-slot is-filled"
+            data-toggle-order="${slot}"
+            title="Click to remove ${escapeHtml(actor.species)}"
+          >
+            <span class="order-slot-num">${label}</span>
+            <div class="order-slot-mon">
+              <img src="${escapeHtml(getPokemonSpriteUrl(actor.species))}" alt="" width="28" height="28" />
+              <span>
+                <strong>${escapeHtml(actor.species)}</strong>
+                <small>${actor.side === 'ally' ? 'Ally' : 'Foe'} · ${escapeHtml(
+          move?.name ?? ''
+        )}${escapeHtml(prioSuffix)}</small>
+              </span>
+              <span class="order-remove-hint" aria-hidden="true">×</span>
+            </div>
+          </button>
+        `;
+      })
+      .join('');
+
+    const poolChipsHtml = scenario.actors
+      .map((actor) => {
+        const orderIdx = this.findSlotOrderIndex(actor.slot);
+        const picked = orderIdx !== -1;
+        const move = actor.selectedMove;
+        const effPrio = move ? getEffectivePriority(actor, move, scenario.field) : null;
+        const prioSuffix =
+          this.revealMovePriorities && effPrio
+            ? ` · Prio ${formatPriorityBadge(effPrio.priority)}`
+            : '';
+        return `
+          <button
+            type="button"
+            class="mon-pick-btn ${picked ? 'is-picked' : ''}"
+            data-toggle-order="${actor.slot}"
+          >
+            <img src="${escapeHtml(getPokemonSpriteUrl(actor.species))}" alt="" width="28" height="28" />
+            <span>
+              <strong>${escapeHtml(actor.species)}</strong>
+              <small>${actor.side === 'ally' ? 'Ally' : 'Foe'} · ${escapeHtml(
+          move?.name ?? ''
+        )}${escapeHtml(prioSuffix)}</small>
+            </span>
+            ${picked ? `<span class="mon-pick-rank">#${orderIdx + 1}</span>` : ''}
+          </button>
+        `;
+      })
+      .join('');
 
     return `
       <div class="command-tray">
         <div class="tray-head">
-          <strong>Your Predicted Turn Tiers</strong>
-          <span class="tray-sub">${placedCount}/${scenario.actors.length} placed · ${
-      this.revealFoeSpeeds ? 'Exact Speeds revealed (no ties)' : 'Foe Speeds hidden'
+          <strong>Your Predicted Turn Order</strong>
+          <span class="tray-sub">${pickedCount}/${scenario.actors.length} selected · ${
+      this.revealFoeSpeeds
+        ? 'Opponent Speeds shown'
+        : 'Overlapping opposing Speeds accept either order'
     }</span>
         </div>
-        <div id="turn-order-drag-root" class="drag-board-wrap"></div>
-        <div class="drag-board-hint">
-          ${
-            this.revealFoeSpeeds
-              ? 'Drag Pokémon onto Tier #1–#4 above (exact Speeds revealed), or click arena cards.'
-              : 'Drag Pokémon onto Tier #1–#4 (drop 2+ into the same tier for a Training-Dependent Tie), or click arena cards.'
-          }
-        </div>
+        <div class="order-slots-grid">${slotsHtml}</div>
+        <div class="order-pool-row">${poolChipsHtml}</div>
         <div class="turn-order-hints-bar" role="group" aria-label="Turn order hints">
           <span class="hints-bar-label">Hints:</span>
           <button type="button" class="btn btn-sm ${
@@ -670,14 +752,14 @@ export class BattlePuzzleView {
         </div>
         <div class="tray-actions">
           <button type="button" class="btn btn-sm" id="btn-order-undo" ${
-            placedCount === 0 ? 'disabled' : ''
+            pickedCount === 0 ? 'disabled' : ''
           }>Undo</button>
           <button type="button" class="btn btn-sm btn-ghost" id="btn-order-clear" ${
-            placedCount === 0 ? 'disabled' : ''
+            pickedCount === 0 ? 'disabled' : ''
           }>Clear</button>
           <button type="button" class="btn btn-primary" id="btn-submit-order" ${
             ready ? '' : 'disabled'
-          }>Lock In Turn Tiers</button>
+          }>Lock In Turn Order</button>
         </div>
       </div>
     `;
@@ -967,6 +1049,18 @@ export class BattlePuzzleView {
           </div>
         </div>
         <p class="resolution-detail">${escapeHtml(fb.detail)}</p>
+        ${
+          fb.tieFlags && fb.tieFlags.length > 0
+            ? `
+              <div class="tie-flag-callout">
+                <strong>⇔ Speed-Range Tie Flagged (Either Order Accepted):</strong>
+                <ul>
+                  ${fb.tieFlags.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}
+                </ul>
+              </div>
+            `
+            : ''
+        }
         ${tiersHtml}
         ${breakdownHtml}
         ${postSolveTagsHtml}
@@ -983,21 +1077,20 @@ export class BattlePuzzleView {
 
   private handleTurnOrderSubmit(scenario: BattleScenario): void {
     const expectedTiers = resolveTurnTiers(scenario.actors, scenario.field, this.revealFoeSpeeds);
-    const submittedTiers = this.pickedTiers.filter((t) => t.length > 0);
-    const totalPlaced = submittedTiers.reduce((acc, t) => acc + t.length, 0);
-    if (totalPlaced !== scenario.actors.length) return;
+    if (this.pickedOrder.length !== scenario.actors.length) return;
 
     this.progress.attemptsById[scenario.id] = (this.progress.attemptsById[scenario.id] ?? 0) + 1;
 
-    const isExactMatch =
-      submittedTiers.length === expectedTiers.length &&
-      expectedTiers.every((expTier, idx) => {
-        const pickedSet = new Set(submittedTiers[idx]);
-        if (pickedSet.size !== expTier.entries.length) return false;
-        return expTier.entries.every((e) => pickedSet.has(e.slot));
-      });
+    let offset = 0;
+    const isValidOrder = expectedTiers.every((expTier) => {
+      const chunk = this.pickedOrder.slice(offset, offset + expTier.entries.length);
+      offset += expTier.entries.length;
+      const chunkSet = new Set(chunk);
+      if (chunkSet.size !== expTier.entries.length) return false;
+      return expTier.entries.every((e) => chunkSet.has(e.slot));
+    });
 
-    if (isExactMatch) {
+    if (isValidOrder) {
       if (!this.progress.solvedIds.includes(scenario.id)) {
         this.progress.solvedIds.push(scenario.id);
       }
@@ -1011,29 +1104,28 @@ export class BattlePuzzleView {
       }
       saveBattleProgress(this.progress);
       this.revealedOrderSolution = true;
+      const tieFlags = this.buildTieFlags(expectedTiers);
       this.submissionFeedback = {
         ok: true,
-        headline: 'Turn Tiers Verified!',
+        headline:
+          tieFlags.length > 0
+            ? 'Turn Order Verified! (Speed Tie Flagged)'
+            : 'Turn Order Verified!',
         detail: this.revealFoeSpeeds
           ? 'You nailed the exact 1–4 resolution order using revealed Speeds.'
-          : expectedTiers.some((t) => t.isOverlappingTier)
-            ? 'Great read—you correctly spotted the training-dependent Speed range overlap!'
+          : tieFlags.length > 0
+            ? 'Your order is valid! Pokémon with overlapping hidden Lv.50 Speed ranges were accepted in either order and flagged below.'
             : 'Clean read! Every Speed range and priority bracket was cleanly separated.',
+        tieFlags,
         tiers: expectedTiers,
       };
     } else {
       saveBattleProgress(this.progress);
-      const hasAnyExpectedOverlap = expectedTiers.some((t) => t.isOverlappingTier);
-      const mismatchHint =
-        !this.revealFoeSpeeds && hasAnyExpectedOverlap && submittedTiers.length !== expectedTiers.length
-          ? 'Check if two Pokémon in the same priority bracket have overlapping Lv.50 Speed ranges—drag both into the same tier to mark a Tie!'
-          : !this.revealFoeSpeeds && !hasAnyExpectedOverlap && submittedTiers.length !== expectedTiers.length
-            ? 'Check base Speed ranges—no two Pokémon in the same priority bracket overlap here, so none should be merged into a Tie!'
-            : 'Check priority brackets, Trick Room reversal, or Speed modifiers on one of your tiers.';
       this.submissionFeedback = {
         ok: false,
         headline: 'Not Quite — Check Priority Brackets & Speed Ranges',
-        detail: `${mismatchHint} (You can also reveal opponent Speeds or show the full breakdown.)`,
+        detail:
+          'Check priority brackets, Trick Room reversal, or Speed modifiers on one of your picks. (Use Hints or Show Breakdown if stuck.)',
       };
     }
     this.render();
@@ -1151,10 +1243,6 @@ export class BattlePuzzleView {
   }
 
   render(): void {
-    if (this.dragBoardRoot) {
-      this.dragBoardRoot.unmount();
-      this.dragBoardRoot = null;
-    }
     const scenario = this.getCurrentScenario();
     const todayKey = getLocalDateKey();
     const solvedCount = this.progress.solvedIds.length;
@@ -1437,7 +1525,7 @@ export class BattlePuzzleView {
         const slot = card.dataset.arenaSlot as PokemonSlotId;
         if (!slot) return;
         if (scenario.mode === 'turn-order') {
-          this.toggleSlotInTiers(slot);
+          this.toggleSlotInOrder(slot);
         } else {
           const actingSlot = this.getActiveCommandSlot(scenario);
           this.commandSelections[actingSlot].targetSlot = slot;
@@ -1461,43 +1549,12 @@ export class BattlePuzzleView {
     });
 
     if (scenario.mode === 'turn-order') {
-      const dragRootEl = this.container.querySelector<HTMLElement>('#turn-order-drag-root');
-      if (dragRootEl) {
-        const cards: TurnOrderCardInfo[] = scenario.actors.map((actor) => {
-          const move = actor.selectedMove;
-          const effPrio = move ? getEffectivePriority(actor, move, scenario.field) : null;
-          const showExactSpeed =
-            actor.side === 'ally' ||
-            this.revealFoeSpeeds ||
-            this.revealedOrderSolution ||
-            Boolean(this.submissionFeedback?.ok);
-
-          return {
-            slot: actor.slot,
-            species: actor.species,
-            side: actor.side,
-            moveName: move?.name ?? 'Move',
-            priorityLabel:
-              this.revealMovePriorities && effPrio
-                ? `Prio ${formatPriorityBadge(effPrio.priority)}`
-                : null,
-            spriteUrl: getPokemonSpriteUrl(actor.species),
-            typeColor: typeColor(move?.type ?? actor.types[0] ?? 'Normal'),
-            speedLabel: showExactSpeed ? `Spe ${actor.speedStat}` : 'Spe ???',
-          };
+      this.container.querySelectorAll<HTMLElement>('[data-toggle-order]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slot = btn.dataset.toggleOrder as PokemonSlotId;
+          if (slot) this.toggleSlotInOrder(slot);
         });
-
-        this.dragBoardRoot = mountTurnOrderDragBoard(dragRootEl, {
-          cards,
-          pickedTiers: this.pickedTiers,
-          revealFoeSpeeds: this.revealFoeSpeeds,
-          onChangeTiers: (nextTiers) => {
-            this.pickedTiers = nextTiers;
-            this.submissionFeedback = null;
-            requestAnimationFrame(() => this.render());
-          },
-        });
-      }
+      });
 
       this.container.querySelector('#btn-hint-speed-factors')?.addEventListener('click', () => {
         this.hintSpeedFactors = !this.hintSpeedFactors;
@@ -1527,18 +1584,13 @@ export class BattlePuzzleView {
       });
 
       this.container.querySelector('#btn-order-undo')?.addEventListener('click', () => {
-        for (let i = this.pickedTiers.length - 1; i >= 0; i--) {
-          if (this.pickedTiers[i].length > 0) {
-            this.pickedTiers[i].pop();
-            break;
-          }
-        }
+        this.pickedOrder.pop();
         this.submissionFeedback = null;
         this.render();
       });
 
       this.container.querySelector('#btn-order-clear')?.addEventListener('click', () => {
-        this.pickedTiers = [[], [], [], []];
+        this.pickedOrder = [];
         this.submissionFeedback = null;
         this.render();
       });
@@ -1547,9 +1599,6 @@ export class BattlePuzzleView {
         this.revealFoeSpeeds = true;
         this.progress.hintsUsedById[scenario.id] = true;
         saveBattleProgress(this.progress);
-        // Split any merged tiers into individual lanes since exact speeds are now visible
-        const flat = this.pickedTiers.flat();
-        this.pickedTiers = [0, 1, 2, 3].map((i) => (flat[i] ? [flat[i]] : []));
         this.submissionFeedback = null;
         this.render();
       });
@@ -1563,10 +1612,12 @@ export class BattlePuzzleView {
         this.progress.hintsUsedById[scenario.id] = true;
         saveBattleProgress(this.progress);
         const expectedTiers = resolveTurnTiers(scenario.actors, scenario.field, this.revealFoeSpeeds);
+        const tieFlags = this.buildTieFlags(expectedTiers);
         this.submissionFeedback = {
           ok: false,
-          headline: 'Turn Tiers Breakdown',
+          headline: 'Turn Order Breakdown',
           detail: 'Review how Priority Brackets, Dynamic Tailwind, and Lv.50 Speed ranges resolved:',
+          tieFlags,
           tiers: expectedTiers,
         };
         this.render();

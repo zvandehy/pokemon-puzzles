@@ -2120,6 +2120,29 @@ dialog::backdrop {
 .order-slot.is-filled {
   border-style: solid;
   border-color: var(--accent-cobalt);
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  font-family: inherit;
+}
+
+.order-slot.is-filled:hover {
+  border-color: #e11d48;
+  background: #fff1f2;
+}
+
+.order-remove-hint {
+  margin-left: auto;
+  color: var(--ink-muted);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0 0.2rem;
+}
+
+.order-slot.is-filled:hover .order-remove-hint {
+  color: #e11d48;
 }
 
 .order-slot-num {
@@ -2511,30 +2534,26 @@ dialog::backdrop {
   }
 }
 
-.drag-board-wrap {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
+.tie-flag-callout {
+  background: #f5f3ff;
+  border: 1.5px solid #8b5cf6;
   border-radius: var(--radius-md);
-  padding: 0.45rem;
-  overflow: hidden;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.82rem;
+  color: #4c1d95;
 }
 
-.drag-board-host {
-  width: 100%;
-  display: flex;
-  justify-content: center;
-}
-
-.drag-board-host svg {
+.tie-flag-callout strong {
   display: block;
-  touch-action: none;
-  user-select: none;
+  margin-bottom: 0.25rem;
 }
 
-.drag-board-hint {
-  font-size: 0.78rem;
-  color: var(--ink-muted);
-  text-align: center;
+.tie-flag-callout ul {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
 }
 
 .speed-range-card {
